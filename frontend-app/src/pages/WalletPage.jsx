@@ -1,44 +1,102 @@
 import React, { useState, useEffect } from 'react';
 import { ethers } from 'ethers';
-import { QRCodeSVG } from 'qrcode.react';
-import { Wallet, Key, Shield, QrCode } from 'lucide-react';
+import { QRCodeCanvas } from 'qrcode.react';
+import { Wallet, Key, Shield, QrCode, Download } from 'lucide-react';
 
 export default function WalletPage() {
     const [wallet, setWallet] = useState(null);
     const [did, setDid] = useState('');
-    const [credential, setCredential] = useState(null);
+    const [credentials, setCredentials] = useState([]);
     const [loading, setLoading] = useState(false);
     const [studentIdInput, setStudentIdInput] = useState('');
     const [message, setMessage] = useState('');
+    const [authToken, setAuthToken] = useState('');
+
+    // ZKP State
+    const [zkpThresholds, setZkpThresholds] = useState({});
+    const [zkpResults, setZkpResults] = useState({});
+    const [generatingZkp, setGeneratingZkp] = useState({});
 
     // Load existing wallet on mount
     useEffect(() => {
-        const savedKey = localStorage.getItem('zkbar_private_key');
-        const savedCred = localStorage.getItem('zkbar_vc');
-        if (savedKey) {
-            const loadedWallet = new ethers.Wallet(savedKey);
-            setWallet(loadedWallet);
-            setDid(`did:zkbar:${loadedWallet.address}`);
+        const savedAddress = localStorage.getItem('zkbar_public_address');
+        const savedCreds = localStorage.getItem('zkbar_credentials');
+        const savedToken = localStorage.getItem('zkbar_auth_token');
+        if (savedAddress) {
+            setWallet({ address: savedAddress });
+            setDid(`did:ethr:${savedAddress}`);
         }
-        if (savedCred) {
-            setCredential(JSON.parse(savedCred));
+        if (savedCreds) {
+            setCredentials(JSON.parse(savedCreds));
+        }
+        if (savedToken) {
+            setAuthToken(savedToken);
         }
     }, []);
 
-    const generateWallet = () => {
-        const newWallet = ethers.Wallet.createRandom();
-        localStorage.setItem('zkbar_private_key', newWallet.privateKey);
-        setWallet(newWallet);
-        setDid(`did:zkbar:${newWallet.address}`);
+    const connectMetaMask = async () => {
+        if (!window.ethereum) {
+            setMessage('❌ MetaMask (or another Web3 wallet) is not installed. Please install it to continue.');
+            return;
+        }
+        try {
+            setMessage('⏳ Requesting connection...');
+
+            // Handle cases where multiple wallets are installed (e.g. Brave, Phantom, Rabby)
+            let ethProvider = window.ethereum;
+            if (window.ethereum.providers?.length) {
+                ethProvider = window.ethereum.providers.find(p => p.isMetaMask) || window.ethereum;
+            }
+
+            // Using Ethers v6 standard connection:
+            const provider = new ethers.BrowserProvider(ethProvider);
+            const signer = await provider.getSigner();
+            const address = await signer.getAddress();
+
+            if (address) {
+                localStorage.setItem('zkbar_public_address', address);
+                setWallet({ address });
+                setDid(`did:ethr:${address}`);
+                setMessage('✅ Authenticated with Wallet!');
+
+                // Auto-login to get JWT token
+                try {
+                    const loginRes = await fetch('http://localhost:3000/api/auth/login', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ userId: address, role: 'STUDENT', did: `did:ethr:${address}` })
+                    });
+                    const loginData = await loginRes.json();
+                    if (loginData.success) {
+                        setAuthToken(loginData.token);
+                        localStorage.setItem('zkbar_auth_token', loginData.token);
+                        setMessage('✅ Authenticated with Wallet & obtained session token!');
+                    }
+                } catch (loginErr) {
+                    console.error('Auth login error:', loginErr);
+                }
+            } else {
+                setMessage('❌ No accounts returned by the wallet.');
+            }
+        } catch (err) {
+            console.error("Wallet connection error:", err);
+            if (err.code === 'ACTION_REJECTED' || err.code === 4001) {
+                setMessage('❌ Wallet connection rejected by user.');
+            } else {
+                setMessage('❌ Failed to connect Wallet: ' + (err.shortMessage || err.message || 'Unknown error. Check console.'));
+            }
+        }
     };
 
     const clearWallet = () => {
-        if (window.confirm("Are you sure? This will delete your keys mapping locally.")) {
-            localStorage.removeItem('zkbar_private_key');
-            localStorage.removeItem('zkbar_vc');
+        if (window.confirm("Are you sure? This will delete your local wallet mappings.")) {
+            localStorage.removeItem('zkbar_public_address');
+            localStorage.removeItem('zkbar_credentials');
+            localStorage.removeItem('zkbar_auth_token');
             setWallet(null);
             setDid('');
-            setCredential(null);
+            setCredentials([]);
+            setAuthToken('');
             setMessage('');
         }
     }
@@ -58,7 +116,8 @@ export default function WalletPage() {
             } else {
                 setMessage('❌ Failed to register: ' + data.error);
             }
-        } catch (error) {
+        } catch (_error) {
+            console.error('Registration error:', _error);
             setMessage('❌ Error connecting to backend');
         } finally {
             setLoading(false);
@@ -69,19 +128,73 @@ export default function WalletPage() {
         setLoading(true);
         setMessage('');
         try {
-            const res = await fetch(`http://localhost:3000/api/wallet/sync/${did}`);
+            const res = await fetch(`http://localhost:3000/api/wallet/sync/${did}`, {
+                headers: authToken ? { 'Authorization': `Bearer ${authToken}` } : {}
+            });
             const data = await res.json();
-            if (data.success) {
-                setCredential(data.credential);
-                localStorage.setItem('zkbar_vc', JSON.stringify(data.credential));
-                setMessage('✅ Credential successfully synced to wallet!');
+            if (data.success && data.credentials) {
+                setCredentials(data.credentials);
+                localStorage.setItem('zkbar_credentials', JSON.stringify(data.credentials));
+                setMessage('✅ Credentials successfully synced to wallet!');
             } else {
                 setMessage('❌ ' + (data.error || 'Failed to sync'));
             }
-        } catch (error) {
+        } catch (_error) {
+            console.error('Sync error:', _error);
             setMessage('❌ Error connecting to backend');
         } finally {
             setLoading(false);
+        }
+    };
+
+    const downloadCredential = async (cid, didValue) => {
+        try {
+            const res = await fetch(`http://localhost:3000/api/ipfs/${cid}?did=${encodeURIComponent(didValue)}`, {
+                headers: authToken ? { 'Authorization': `Bearer ${authToken}` } : {}
+            });
+            if (!res.ok) {
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData.error || 'Failed to download');
+            }
+
+            const blob = await res.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `credential_${cid}.pdf`;
+            document.body.appendChild(a);
+            a.click();
+            window.URL.revokeObjectURL(url);
+            document.body.removeChild(a);
+        } catch (error) {
+            console.error('Download error:', error);
+            alert(`Failed to download credential document: ${error.message}`);
+        }
+    };
+
+    const handleGenerateZkp = async (index, gpa) => {
+        const threshold = zkpThresholds[index] || "3.0";
+        setGeneratingZkp(prev => ({ ...prev, [index]: true }));
+        try {
+            const res = await fetch('http://localhost:3000/api/zkp/generate', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${authToken}`
+                },
+                body: JSON.stringify({ gpa: parseFloat(gpa), threshold: parseFloat(threshold) })
+            });
+            const data = await res.json();
+            if (res.ok) {
+                setZkpResults(prev => ({ ...prev, [index]: data }));
+            } else {
+                alert(`Error generating proof: ${data.error}`);
+            }
+        } catch (error) {
+            console.error(error);
+            alert("Failed to generate ZKP proof");
+        } finally {
+            setGeneratingZkp(prev => ({ ...prev, [index]: false }));
         }
     };
 
@@ -99,11 +212,17 @@ export default function WalletPage() {
                     <Key size={48} style={{ color: 'var(--accent-primary)', opacity: 0.8, margin: '0 auto 1rem' }} />
                     <h3 style={{ marginBottom: '1rem' }}>No Identity Found</h3>
                     <p style={{ color: 'var(--text-secondary)', marginBottom: '2rem' }}>
-                        Create a cryptographic keypair to establish your unique, decentralized academic identity.
+                        Connect your Web3 Wallet (like MetaMask) to establish your unique, decentralized academic identity.
                     </p>
-                    <button onClick={generateWallet} className="action-button">
-                        Generate DID
+                    <button onClick={connectMetaMask} className="action-button">
+                        <img src="https://upload.wikimedia.org/wikipedia/commons/3/36/MetaMask_Fox.svg" alt="MetaMask" style={{ width: 24, height: 24, marginRight: '0.5rem' }} />
+                        Connect Wallet
                     </button>
+                    {message && (
+                        <div style={{ marginTop: '1.5rem', fontSize: '0.875rem', fontWeight: 500, color: message.includes('❌') ? '#ff6b6b' : 'var(--accent-success)' }}>
+                            {message}
+                        </div>
+                    )}
                 </div>
             ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
@@ -146,47 +265,120 @@ export default function WalletPage() {
                         </div>
                     </div>
 
-                    {credential ? (
-                        <div className="status-card" style={{ background: 'rgba(255, 255, 255, 0.05)', borderColor: 'var(--glass-border)' }}>
+                    {credentials.length > 0 ? (
+                        <>
                             <h3 style={{ marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--accent-success)' }}>
-                                <Shield size={20} /> Verified Academic Credential
+                                <Shield size={20} /> Verified Academic Credentials
                             </h3>
-                            <div className="data-grid">
-                                <div className="data-item">
-                                    <div className="data-label">Degree</div>
-                                    <div className="data-value">{credential.degreeName}</div>
-                                </div>
-                                <div className="data-item">
-                                    <div className="data-label">GPA</div>
-                                    <div className="data-value">{credential.gpa}</div>
-                                </div>
-                                <div className="data-item">
-                                    <div className="data-label">Grad Year</div>
-                                    <div className="data-value">{credential.graduationYear}</div>
-                                </div>
-                            </div>
+                            {credentials.map((cred, index) => (
+                                <div key={index} className="status-card" style={{ background: 'rgba(255, 255, 255, 0.05)', borderColor: 'var(--glass-border)', marginBottom: '1.5rem' }}>
+                                    <div className="data-grid">
+                                        <div className="data-item">
+                                            <div className="data-label">Credential Title</div>
+                                            <div className="data-value">{cred.degreeName}</div>
+                                        </div>
+                                        <div className="data-item">
+                                            <div className="data-label">GPA</div>
+                                            <div className="data-value">{cred.gpa}</div>
+                                        </div>
+                                        <div className="data-item">
+                                            <div className="data-label">Grad Year</div>
+                                            <div className="data-value">{cred.graduationYear}</div>
+                                        </div>
+                                    </div>
 
-                            <hr style={{ borderColor: 'var(--glass-border)', margin: '1.5rem 0' }} />
+                                    <hr style={{ borderColor: 'var(--glass-border)', margin: '1.5rem 0' }} />
 
-                            <h4 style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                <QrCode size={18} /> Presentation QR Proof
-                            </h4>
-                            <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem', fontSize: '0.875rem' }}>
-                                Show this QR code to verifiers. It packages your DID, document hash, and VC proofs.
-                            </p>
-                            <div style={{ background: 'white', padding: '1rem', borderRadius: '12px', display: 'inline-block' }}>
-                                <QRCodeSVG
-                                    value={JSON.stringify({
-                                        type: 'VC_PRESENTATION',
-                                        did: did,
-                                        studentId: credential.studentId,
-                                        hash: credential.originalHash
-                                    })}
-                                    size={200}
-                                    level={"M"}
-                                />
-                            </div>
-                        </div>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '2rem' }}>
+                                        <div>
+                                            <h4 style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                                <QrCode size={18} /> Presentation QR Proof
+                                            </h4>
+                                            <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem', fontSize: '0.875rem', maxWidth: '300px' }}>
+                                                Scan this code to verify {cred.degreeName}.
+                                            </p>
+                                            <div style={{ background: 'white', padding: '1rem', borderRadius: '12px', display: 'inline-block' }}>
+                                                <QRCodeCanvas
+                                                    value={JSON.stringify({
+                                                        type: 'VC_PRESENTATION',
+                                                        did: did,
+                                                        studentId: cred.recordId,
+                                                        hash: cred.originalHash
+                                                    })}
+                                                    size={150}
+                                                    level={"M"}
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div style={{ flex: '1 1 300px' }}>
+                                            <h4 style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#8b5cf6' }}>
+                                                <Key size={18} /> Zero-Knowledge Proof
+                                            </h4>
+                                            <p style={{ color: 'var(--text-secondary)', marginBottom: '1rem', fontSize: '0.875rem', maxWidth: '300px' }}>
+                                                Prove your GPA &ge; a exact threshold without revealing your actual score.
+                                            </p>
+
+                                            <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
+                                                <input
+                                                    type="number"
+                                                    step="0.1"
+                                                    placeholder="E.g. 3.0"
+                                                    className="form-input"
+                                                    style={{ width: '100px' }}
+                                                    value={zkpThresholds[index] !== undefined ? zkpThresholds[index] : ''}
+                                                    onChange={(e) => setZkpThresholds(prev => ({ ...prev, [index]: e.target.value }))}
+                                                />
+                                                <button
+                                                    className="action-button"
+                                                    onClick={() => handleGenerateZkp(index, cred.gpa)}
+                                                    disabled={generatingZkp[index]}
+                                                    style={{ width: 'auto', padding: '0 1rem', background: '#8b5cf6', borderColor: '#8b5cf6' }}
+                                                >
+                                                    {generatingZkp[index] ? 'Generating...' : 'Create Proof'}
+                                                </button>
+                                            </div>
+
+                                            {zkpResults[index] && (
+                                                <div style={{ background: 'rgba(139, 92, 246, 0.1)', padding: '1rem', borderRadius: '8px', border: '1px solid rgba(139, 92, 246, 0.2)', fontSize: '0.875rem' }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#10b981', marginBottom: '0.5rem', fontWeight: 600 }}>
+                                                        <Shield size={16} /> Proof Generated
+                                                    </div>
+                                                    <div style={{ color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>
+                                                        <strong>Result:</strong> {zkpResults[index].publicSignals[0] === "1" ? "True (GPA >= Threshold)" : "False"}
+                                                    </div>
+                                                    <button
+                                                        onClick={() => {
+                                                            navigator.clipboard.writeText(JSON.stringify(zkpResults[index]));
+                                                            alert('Proof copied to clipboard!');
+                                                        }}
+                                                        style={{ background: 'transparent', border: '1px dashed #8b5cf6', color: '#8b5cf6', padding: '0.25rem 0.75rem', borderRadius: '4px', cursor: 'pointer', fontSize: '0.75rem', width: '100%' }}
+                                                    >
+                                                        Copy Proof Data
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        <div style={{ flex: '1 1 300px' }}>
+                                            <h4 style={{ marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                                <Download size={18} /> Original Document
+                                            </h4>
+                                            <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem', fontSize: '0.875rem', maxWidth: '300px' }}>
+                                                Download the original encrypted credential document anchored on IPFS.
+                                            </p>
+                                            <button
+                                                className="action-button"
+                                                onClick={() => downloadCredential(cred.ipfsCid, did)}
+                                                style={{ width: 'auto', padding: '0.5rem 1.5rem', fontSize: '0.875rem', background: 'var(--bg-panel)', border: '1px solid var(--accent-primary)' }}
+                                            >
+                                                Download PDF
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </>
                     ) : (
                         <div className="status-card error">
                             <p>No Verifiable Credentials currently stored in your wallet. Sync after issuance.</p>

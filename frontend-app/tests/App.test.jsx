@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import App from '../src/App';
 
@@ -10,7 +10,7 @@ describe('Frontend App Base Component', () => {
     });
     it('Should render the Navigation Bar with branding', () => {
         render(<App />);
-        expect(screen.getByText('ZKBAR-V')).toBeTruthy();
+        expect(screen.getAllByText('ZKBAR-V').length).toBeGreaterThan(0);
     });
 
     it('Should contain Issue and Verify navigation links', () => {

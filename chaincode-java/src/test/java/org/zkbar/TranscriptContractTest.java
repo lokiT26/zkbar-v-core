@@ -34,6 +34,8 @@ public class TranscriptContractTest {
 
         assertNotNull(record);
         assertEquals(studentId, record.getStudentId());
+        assertEquals("", record.getRevokedAt());
+        assertEquals("", record.getRevocationReason());
         verify(stub).putStringState(eq(studentId), anyString());
     }
 
@@ -70,6 +72,32 @@ public class TranscriptContractTest {
 
         assertThrows(ChaincodeException.class, () -> {
             contract.queryTranscript(ctx, studentId);
+        });
+    }
+
+    @Test
+    public void testRevokeTranscriptSuccess() {
+        String studentId = "STUDENT_123";
+        String existingJson = "{\"studentId\":\"STUDENT_123\",\"did\":\"did:zkbar:123\",\"degreeName\":\"B.Sc\",\"gpa\":3.5,\"graduationYear\":\"2024\",\"ipfsCid\":\"QmHash\",\"originalHash\":\"OxHash\",\"status\":\"ISSUED\",\"revokedAt\":\"\",\"revocationReason\":\"\"}";
+        when(stub.getStringState(studentId)).thenReturn(existingJson);
+
+        StudentRecord revoked = contract.revokeTranscript(ctx, studentId, "Academic dishonesty");
+
+        assertNotNull(revoked);
+        assertEquals("REVOKED", revoked.getStatus());
+        assertEquals("Academic dishonesty", revoked.getRevocationReason());
+        assertFalse(revoked.getRevokedAt().isEmpty());
+        verify(stub).putStringState(eq(studentId), anyString());
+    }
+
+    @Test
+    public void testRevokeTranscriptAlreadyRevoked() {
+        String studentId = "STUDENT_123";
+        String revokedJson = "{\"studentId\":\"STUDENT_123\",\"did\":\"did:zkbar:123\",\"degreeName\":\"B.Sc\",\"gpa\":3.5,\"graduationYear\":\"2024\",\"ipfsCid\":\"QmHash\",\"originalHash\":\"OxHash\",\"status\":\"REVOKED\",\"revokedAt\":\"2026-01-01T00:00:00Z\",\"revocationReason\":\"Already revoked\"}";
+        when(stub.getStringState(studentId)).thenReturn(revokedJson);
+
+        assertThrows(ChaincodeException.class, () -> {
+            contract.revokeTranscript(ctx, studentId, "Try again");
         });
     }
 }

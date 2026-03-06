@@ -103,7 +103,37 @@ async function queryCredential(studentId) {
     }
 }
 
+/**
+ * Revoke a credential on the Fabric ledger
+ */
+async function revokeCredential(studentId, reason) {
+    let gateway;
+    try {
+        const connection = await getContract();
+        gateway = connection.gateway;
+        const contract = connection.contract;
+
+        console.log(`Submitting revokeTranscript transaction for ${studentId}...`);
+        const result = await contract.submitTransaction(
+            'revokeTranscript',
+            studentId,
+            reason || 'Revoked by issuer'
+        );
+        console.log('Revocation transaction has been submitted successfully');
+
+        return JSON.parse(result.toString() || '{}');
+    } catch (error) {
+        console.error(`Failed to revoke credential: ${error}`);
+        throw error;
+    } finally {
+        if (gateway) {
+            gateway.disconnect();
+        }
+    }
+}
+
 module.exports = {
     submitCredential,
-    queryCredential
+    queryCredential,
+    revokeCredential
 };

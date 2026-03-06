@@ -18,6 +18,23 @@ export default function IssuePage() {
     const [success, setSuccess] = useState(null);
     const [error, setError] = useState(null);
     const fileInputRef = useRef(null);
+    const [authToken, setAuthToken] = useState(() => localStorage.getItem('zkbar_issuer_token') || '');
+
+    const handleLoginIssuer = async () => {
+        try {
+            const res = await axios.post('http://localhost:3000/api/auth/login', {
+                userId: 'university_admin',
+                role: 'ISSUER'
+            });
+            if (res.data.success) {
+                setAuthToken(res.data.token);
+                localStorage.setItem('zkbar_issuer_token', res.data.token);
+                setError(null);
+            }
+        } catch (err) {
+            setError(err.response?.data?.error || "Failed to login as Issuer");
+        }
+    };
 
     const handleDragOver = (e) => {
         e.preventDefault();
@@ -94,7 +111,10 @@ export default function IssuePage() {
         try {
             // Connect to the backend API we built
             const res = await axios.post('http://localhost:3000/api/issue', data, {
-                headers: { 'Content-Type': 'multipart/form-data' }
+                headers: {
+                    'Content-Type': 'multipart/form-data',
+                    ...(authToken ? { 'Authorization': `Bearer ${authToken}` } : {})
+                }
             });
             setSuccess(res.data);
             // Reset form
@@ -114,6 +134,16 @@ export default function IssuePage() {
                 Upload a student's record. It will be anchored on Polygon zkEVM and stored on IPFS.
             </p>
 
+            {!authToken && (
+                <div style={{ marginBottom: '2rem', background: 'rgba(255, 170, 0, 0.1)', padding: '1rem', borderRadius: '8px', border: '1px solid rgba(255, 170, 0, 0.2)' }}>
+                    <p style={{ color: '#fbbf24', marginBottom: '1rem', fontWeight: 600 }}>⚠️ Authentication Required</p>
+                    <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginBottom: '1rem' }}>You must be authenticated as an authorized University node to issue credentials to the ledger.</p>
+                    <button type="button" onClick={handleLoginIssuer} className="action-button" style={{ width: 'auto', background: '#fbbf24', color: '#000', borderColor: '#fbbf24' }}>
+                        Connect as University Issuer
+                    </button>
+                </div>
+            )}
+
             <form onSubmit={handleSubmit}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                     <div className="form-group" style={{ display: 'flex', flexDirection: 'column' }}>
@@ -128,8 +158,8 @@ export default function IssuePage() {
                         <input name="did" value={formData.did} className="form-input" placeholder="did:zkbar:... (Auto-filled)" readOnly required style={{ background: 'rgba(255,255,255,0.05)' }} />
                     </div>
                     <div className="form-group">
-                        <label className="form-label">Degree Name</label>
-                        <input name="degreeName" value={formData.degreeName} onChange={handleChange} className="form-input" placeholder="B.Sc Computer Science" required />
+                        <label className="form-label">Credential Title</label>
+                        <input name="degreeName" value={formData.degreeName} onChange={handleChange} className="form-input" placeholder="e.g. Semester 1 Marksheet" required />
                     </div>
                     <div className="form-group">
                         <label className="form-label">GPA</label>

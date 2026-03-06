@@ -14,7 +14,10 @@ tmp/
 # System Junk
 .DS_Store
 Thumbs.db
-dummy.pdf
 wallet/
 
 registered_dids.json
+student_credentials.json
+data/
+
+zkp/

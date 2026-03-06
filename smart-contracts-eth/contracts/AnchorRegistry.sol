@@ -15,12 +15,22 @@ contract AnchorRegistry {
         uint256 timestamp
     );
 
+    // Event emitted when a record is revoked
+    event RecordRevoked(
+        string documentHash,
+        string reason,
+        uint256 timestamp
+    );
+
     // State Variable: Maps a Document Hash -> Boolean (Exists?)
     // We use a mapping for O(1) constant time lookup (cheap gas)
     mapping(string => bool) private anchors;
 
     // State Variable: Maps a Document Hash -> Issuer DID (The University)
     mapping(string => string) public issuers;
+
+    // State Variable: Maps a Document Hash -> Boolean (Revoked?)
+    mapping(string => bool) private revocations;
 
     // Access Control: Owner can manage authorized issuers
     address public owner;
@@ -85,14 +95,43 @@ contract AnchorRegistry {
     }
 
     /**
-     * @dev Verifies if a document hash exists on-chain.
+     * @dev Revokes a previously anchored record.
+     * @param _documentHash The hash of the record to revoke
+     * @param _reason Human-readable reason for revocation
+     */
+    function revokeAnchor(
+        string memory _documentHash,
+        string memory _reason
+    ) public onlyAuthorizedIssuer {
+        require(anchors[_documentHash], "Record not anchored");
+        require(!revocations[_documentHash], "Record already revoked");
+
+        revocations[_documentHash] = true;
+
+        emit RecordRevoked(_documentHash, _reason, block.timestamp);
+    }
+
+    /**
+     * @dev Check if a document hash has been revoked.
+     * @param _documentHash The hash to check
+     * @return True if the record has been revoked
+     */
+    function isRevoked(
+        string memory _documentHash
+    ) public view returns (bool) {
+        return revocations[_documentHash];
+    }
+
+    /**
+     * @dev Verifies if a document hash exists on-chain and checks revocation.
      * @param _documentHash The hash presented by the student
      * @return valid True if the hash exists
      * @return issuerDid The DID of the university that issued it
+     * @return revoked True if the record has been revoked
      */
     function verifyRecord(
         string memory _documentHash
-    ) public view returns (bool valid, string memory issuerDid) {
-        return (anchors[_documentHash], issuers[_documentHash]);
+    ) public view returns (bool valid, string memory issuerDid, bool revoked) {
+        return (anchors[_documentHash], issuers[_documentHash], revocations[_documentHash]);
     }
 }
