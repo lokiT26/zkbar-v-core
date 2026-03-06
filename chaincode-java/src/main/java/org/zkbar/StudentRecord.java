@@ -32,6 +32,18 @@ public class StudentRecord {
     @Property()
     private final String status;
 
+    @Property()
+    private final String revokedAt;
+
+    @Property()
+    private final String revocationReason;
+
+    @Property()
+    private final String issuedAt;
+
+    @Property()
+    private final String expiresAt;
+
     public StudentRecord(
         @JsonProperty("studentId") String studentId,
         @JsonProperty("did") String did,
@@ -40,7 +52,11 @@ public class StudentRecord {
         @JsonProperty("graduationYear") String graduationYear,
         @JsonProperty("ipfsCid") String ipfsCid,
         @JsonProperty("originalHash") String originalHash,
-        @JsonProperty("status") String status) {
+        @JsonProperty("status") String status,
+        @JsonProperty("revokedAt") String revokedAt,
+        @JsonProperty("revocationReason") String revocationReason,
+        @JsonProperty("issuedAt") String issuedAt,
+        @JsonProperty("expiresAt") String expiresAt) {
         
         this.studentId = studentId;
         this.did = did;
@@ -50,6 +66,10 @@ public class StudentRecord {
         this.ipfsCid = ipfsCid;
         this.originalHash = originalHash;
         this.status = status;
+        this.revokedAt = revokedAt != null ? revokedAt : "";
+        this.revocationReason = revocationReason != null ? revocationReason : "";
+        this.issuedAt = issuedAt != null ? issuedAt : "";
+        this.expiresAt = expiresAt != null ? expiresAt : "";
     }
 
     // Getters
@@ -61,6 +81,10 @@ public class StudentRecord {
     public String getIpfsCid() { return ipfsCid; }
     public String getOriginalHash() { return originalHash; }
     public String getStatus() { return status; }
+    public String getRevokedAt() { return revokedAt; }
+    public String getRevocationReason() { return revocationReason; }
+    public String getIssuedAt() { return issuedAt; }
+    public String getExpiresAt() { return expiresAt; }
 
     @Override
     public boolean equals(Object obj) {
@@ -74,12 +98,16 @@ public class StudentRecord {
                Objects.equals(graduationYear, other.graduationYear) &&
                Objects.equals(ipfsCid, other.ipfsCid) &&
                Objects.equals(originalHash, other.originalHash) &&
-               Objects.equals(status, other.status);
+               Objects.equals(status, other.status) &&
+               Objects.equals(revokedAt, other.revokedAt) &&
+               Objects.equals(revocationReason, other.revocationReason) &&
+               Objects.equals(issuedAt, other.issuedAt) &&
+               Objects.equals(expiresAt, other.expiresAt);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(studentId, did, degreeName, gpa, graduationYear, ipfsCid, originalHash, status);
+        return Objects.hash(studentId, did, degreeName, gpa, graduationYear, ipfsCid, originalHash, status, revokedAt, revocationReason, issuedAt, expiresAt);
     }
 
     @Override

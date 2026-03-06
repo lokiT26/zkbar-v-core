@@ -21,7 +21,8 @@ services:
     working_dir: /usr/src/app
     volumes:
       - ./smart-contracts-eth:/usr/src/app
-    command: /bin/sh -c "npm install && npx hardhat node"
+    command: >
+      /bin/sh -c "npm install && npx hardhat node & sleep 5 && npx hardhat ignition deploy ignition/modules/AnchorRegistry.ts --network localhost && wait"
     ports:
       - "8545:8545"
 

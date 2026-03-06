@@ -63,4 +63,49 @@ describe("AnchorRegistry", async function () {
             (err: any) => err.message.includes("Not an authorized issuer")
         );
     });
+
+    it("Should allow authorized issuer to revoke an anchored record", async function () {
+        const registry = await viem.deployContract("AnchorRegistry");
+        const studentDid = "did:zkbar:student-revoke-test";
+        const documentHash = "0x1111111111111111111111111111111111111111111111111111111111111111";
+
+        // First anchor
+        await registry.write.anchorRecord([studentDid, documentHash]);
+
+        // Then revoke
+        await registry.write.revokeAnchor([documentHash, "Degree rescinded"]);
+
+        // Verify shows revoked
+        const verification = await registry.read.verifyRecord([documentHash]);
+        assert.equal(verification[0], true);   // still valid (anchored)
+        assert.equal(verification[2], true);   // revoked
+
+        // isRevoked returns true
+        const revoked = await registry.read.isRevoked([documentHash]);
+        assert.equal(revoked, true);
+    });
+
+    it("Should not allow revoking an already revoked record", async function () {
+        const registry = await viem.deployContract("AnchorRegistry");
+        const studentDid = "did:zkbar:student-double-revoke";
+        const documentHash = "0x2222222222222222222222222222222222222222222222222222222222222222";
+
+        await registry.write.anchorRecord([studentDid, documentHash]);
+        await registry.write.revokeAnchor([documentHash, "First revocation"]);
+
+        await assert.rejects(
+            registry.write.revokeAnchor([documentHash, "Second revocation"]),
+            (err: any) => err.message.includes("Record already revoked")
+        );
+    });
+
+    it("Should not allow revoking a non-anchored record", async function () {
+        const registry = await viem.deployContract("AnchorRegistry");
+        const documentHash = "0x3333333333333333333333333333333333333333333333333333333333333333";
+
+        await assert.rejects(
+            registry.write.revokeAnchor([documentHash, "Not anchored"]),
+            (err: any) => err.message.includes("Record not anchored")
+        );
+    });
 });

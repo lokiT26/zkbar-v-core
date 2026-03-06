@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, NavLink } from 'react-router-dom';
 import { ShieldCheck, Layers, FileEdit, Search } from 'lucide-react';
 import IssuePage from './pages/IssuePage';
+import LandingPage from './pages/LandingPage';
 import VerifyPage from './pages/VerifyPage';
 import WalletPage from './pages/WalletPage';
 
@@ -15,10 +16,12 @@ function App() {
       <div className="app-container">
         {/* Navigation Bar */}
         <nav className="nav-bar">
-          <div className="nav-logo">
-            <Layers className="file-icon" style={{ width: 28, height: 28 }} />
-            ZKBAR-V
-          </div>
+          <NavLink to="/" style={{ textDecoration: 'none', color: 'inherit' }}>
+            <div className="nav-logo">
+              <Layers className="file-icon" style={{ width: 28, height: 28 }} />
+              ZKBAR-V
+            </div>
+          </NavLink>
 
           <div className="nav-links">
             <NavLink
@@ -31,9 +34,8 @@ function App() {
               </div>
             </NavLink>
             <NavLink
-              to="/"
+              to="/issue"
               className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}
-              end
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <FileEdit size={18} />
@@ -55,7 +57,8 @@ function App() {
         {/* Main Content Area */}
         <main>
           <Routes>
-            <Route path="/" element={<IssuePage />} />
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/issue" element={<IssuePage />} />
             <Route path="/verify" element={<VerifyPage />} />
             <Route path="/wallet" element={<WalletPage />} />
           </Routes>

@@ -22,7 +22,9 @@ try {
 // Fallback ABI
 const fallbackABI = [
     "function anchorRecord(string _studentDid, string _documentHash) public",
-    "function verifyRecord(string _documentHash) public view returns (bool valid, string issuerDid)"
+    "function verifyRecord(string _documentHash) public view returns (bool valid, string issuerDid, bool revoked)",
+    "function revokeAnchor(string _documentHash, string _reason) public",
+    "function isRevoked(string _documentHash) public view returns (bool)"
 ];
 
 const abiFragment = contractABI.length > 0 ? contractABI : fallbackABI;
@@ -67,15 +69,44 @@ async function verifyAnchor(documentHash) {
         const provider = new ethers.JsonRpcProvider(RPC_URL);
         const contract = new ethers.Contract(CONTRACT_ADDRESS, abiFragment, provider);
 
-        const [valid, issuerDid] = await contract.verifyRecord(documentHash);
-        return { valid, issuerDid };
+        const [valid, issuerDid, revoked] = await contract.verifyRecord(documentHash);
+        return { valid, issuerDid, revoked };
     } catch (error) {
         console.error('❌ Failed to verify anchor on EVM:', error);
         return { valid: false, error: error.message };
     }
 }
 
+/**
+ * Revoke an anchor on the EVM
+ */
+async function revokeAnchorOnChain(documentHash, reason) {
+    if (!PRIVATE_KEY || !CONTRACT_ADDRESS) {
+        console.warn('⚠️ Skipping EVM revocation: PRIVATE_KEY or ANCHOR_REGISTRY_ADDRESS missing in .env');
+        return { txnHash: null, skipped: true };
+    }
+
+    try {
+        const provider = new ethers.JsonRpcProvider(RPC_URL);
+        const wallet = new ethers.Wallet(PRIVATE_KEY, provider);
+        const contract = new ethers.Contract(CONTRACT_ADDRESS, abiFragment, wallet);
+
+        console.log(`⛓️ Revoking anchor on EVM for hash: ${documentHash}...`);
+        const tx = await contract.revokeAnchor(documentHash, reason || 'Revoked by issuer');
+
+        console.log(`⏳ Waiting for EVM revocation confirmation (Hash: ${tx.hash})...`);
+        const receipt = await tx.wait();
+
+        console.log(`✅ EVM Revocation Confirmed in block ${receipt.blockNumber}`);
+        return { txnHash: receipt.hash, blockNumber: receipt.blockNumber, skipped: false };
+    } catch (error) {
+        console.error('❌ Failed to revoke anchor on EVM:', error);
+        throw error;
+    }
+}
+
 module.exports = {
     anchorRecord,
-    verifyAnchor
+    verifyAnchor,
+    revokeAnchorOnChain
 };
