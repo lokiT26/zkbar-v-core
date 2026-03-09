@@ -18,6 +18,7 @@ This terminal will start the Hyperledger Fabric network, deploy the Java Chainco
 
 ```bash
 # 1. Install Fabric binaries (Skip if already installed)
+curl -sSLO https://raw.githubusercontent.com/hyperledger/fabric/main/scripts/install-fabric.sh && chmod +x install-fabric.sh
 ./install-fabric.sh
 
 # 2. Reset and start the Hyperledger Fabric network
@@ -56,9 +57,10 @@ This terminal will export the Fabric cryptographic identities, register the admi
 
 ```bash
 cd backend-api
+rm -rf wallet/*
 ./export-crypto.sh
-node src/enrollAdmin.js
-node src/registerUser.js
+node src/services/scripts/enrollAdmin.js
+node src/services/scripts/registerUser.js
 npm start
 ```
 
