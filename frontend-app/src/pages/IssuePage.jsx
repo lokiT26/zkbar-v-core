@@ -86,11 +86,19 @@ export default function IssuePage() {
                 setError(null);
             }
         } catch (err) {
-            setError(err.response?.data?.error || "Failed to fetch DID. Student might not be registered.");
+            const errorMsg = err.response?.data?.error || "Failed to fetch DID. Student might not be registered.";
+            setError(errorMsg);
             setFormData(prev => ({ ...prev, did: '' }));
+            if (errorMsg.toLowerCase().includes('token expire')) logoutIssuer();
         } finally {
             setLoading(false);
         }
+    };
+
+    const logoutIssuer = () => {
+        localStorage.removeItem('zkbar_issuer_token');
+        setAuthToken('');
+        setError('⚠️ Session expired. Please connect as University Issuer again.');
     };
 
     const handleSubmit = async (e) => {
@@ -121,7 +129,9 @@ export default function IssuePage() {
             setFormData({ studentId: '', did: '', degreeName: '', gpa: '', graduationYear: '', originalHash: '', status: 'ISSUED' });
             setFile(null);
         } catch (err) {
-            setError(err.response?.data?.error || err.message || "Failed to issue credential");
+            const errorMsg = err.response?.data?.error || err.message || "Failed to issue credential";
+            setError(errorMsg);
+            if (errorMsg.toLowerCase().includes('token expire')) logoutIssuer();
         } finally {
             setLoading(false);
         }

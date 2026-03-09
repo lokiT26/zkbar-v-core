@@ -350,12 +350,21 @@ app.post('/api/zkp/verify', async (req, res) => {
         console.log(`\n🔍 Verifying ZK Proof...`);
         const isValid = await zkpService.verifyGpaProof(proof, publicSignals);
 
+        // The publicSignals array contains [outData, thresholdData]
+        // outData is '1' if GPA >= threshold, '0' otherwise.
+        const assertionPassed = publicSignals[0] === "1";
+        const threshold = (parseInt(publicSignals[1], 10) / 100).toFixed(2);
+
         if (isValid) {
-            console.log('✅ Proof is Valid!');
-            res.status(200).json({ valid: true, message: 'Zero-Knowledge Proof verified successfully.' });
+            console.log('✅ Proof Math is Valid!');
+            if (assertionPassed) {
+                res.status(200).json({ valid: true, message: `Zero-Knowledge Proof verified successfully. True: The student's GPA is >= ${threshold}.` });
+            } else {
+                res.status(200).json({ valid: true, message: `Zero-Knowledge Proof verified successfully. False: The student's GPA is strictly less than ${threshold}.` });
+            }
         } else {
             console.error('❌ Proof is Invalid!');
-            res.status(400).json({ valid: false, error: 'Invalid Zero-Knowledge Proof' });
+            res.status(400).json({ valid: false, error: 'Invalid Zero-Knowledge Proof mathematically. It may have been tampered with.' });
         }
     } catch (error) {
         console.error('ZKP Verification API Error:', error);

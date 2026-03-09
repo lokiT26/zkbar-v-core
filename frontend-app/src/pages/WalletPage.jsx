@@ -17,8 +17,20 @@ export default function WalletPage() {
     const [zkpResults, setZkpResults] = useState({});
     const [generatingZkp, setGeneratingZkp] = useState({});
 
+    const [providerName, setProviderName] = useState('Web3 Wallet');
+
     // Load existing wallet on mount
     useEffect(() => {
+        // Detect the active injected Web3 provider
+        if (window.ethereum) {
+            if (window.ethereum.isMetaMask) setProviderName('MetaMask');
+            else if (window.ethereum.isBraveWallet) setProviderName('Brave Wallet');
+            else if (window.ethereum.isCoinbaseWallet) setProviderName('Coinbase Wallet');
+            else if (window.ethereum.isTrust) setProviderName('Trust Wallet');
+            else if (window.ethereum.isPhantom) setProviderName('Phantom');
+            else setProviderName('Web3 Wallet');
+        }
+
         const savedAddress = localStorage.getItem('zkbar_public_address');
         const savedCreds = localStorage.getItem('zkbar_credentials');
         const savedToken = localStorage.getItem('zkbar_auth_token');
@@ -34,13 +46,13 @@ export default function WalletPage() {
         }
     }, []);
 
-    const connectMetaMask = async () => {
+    const connectWallet = async () => {
         if (!window.ethereum) {
-            setMessage('❌ MetaMask (or another Web3 wallet) is not installed. Please install it to continue.');
+            setMessage('❌ No Web3 wallet extension detected. Please install one (like MetaMask, Rabby, or Trust Wallet) to continue.');
             return;
         }
         try {
-            setMessage('⏳ Requesting connection...');
+            setMessage('⏳ Requesting connection from wallet...');
 
             // Handle cases where multiple wallets are installed (e.g. Brave, Phantom, Rabby)
             let ethProvider = window.ethereum;
@@ -57,7 +69,7 @@ export default function WalletPage() {
                 localStorage.setItem('zkbar_public_address', address);
                 setWallet({ address });
                 setDid(`did:ethr:${address}`);
-                setMessage('✅ Authenticated with Wallet!');
+                setMessage(`✅ Authenticated via ${providerName}!`);
 
                 // Auto-login to get JWT token
                 try {
@@ -70,7 +82,7 @@ export default function WalletPage() {
                     if (loginData.success) {
                         setAuthToken(loginData.token);
                         localStorage.setItem('zkbar_auth_token', loginData.token);
-                        setMessage('✅ Authenticated with Wallet & obtained session token!');
+                        setMessage(`✅ Authenticated with ${providerName} & obtained session token!`);
                     }
                 } catch (loginErr) {
                     console.error('Auth login error:', loginErr);
@@ -88,8 +100,8 @@ export default function WalletPage() {
         }
     };
 
-    const clearWallet = () => {
-        if (window.confirm("Are you sure? This will delete your local wallet mappings.")) {
+    const clearWallet = (force = false) => {
+        if (force || window.confirm("Are you sure? This will delete your local wallet mappings.")) {
             localStorage.removeItem('zkbar_public_address');
             localStorage.removeItem('zkbar_credentials');
             localStorage.removeItem('zkbar_auth_token');
@@ -97,7 +109,7 @@ export default function WalletPage() {
             setDid('');
             setCredentials([]);
             setAuthToken('');
-            setMessage('');
+            setMessage(force ? `⚠️ Session expired. Please connect your ${providerName} again.` : '');
         }
     }
 
@@ -107,7 +119,7 @@ export default function WalletPage() {
         try {
             const res = await fetch('http://localhost:3000/api/register-did', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${authToken}` },
                 body: JSON.stringify({ studentId: studentIdInput, did })
             });
             const data = await res.json();
@@ -115,6 +127,7 @@ export default function WalletPage() {
                 setMessage('✅ DID Registered successfully with University!');
             } else {
                 setMessage('❌ Failed to register: ' + data.error);
+                if (data.error && data.error.toLowerCase().includes('token expire')) clearWallet(true);
             }
         } catch (_error) {
             console.error('Registration error:', _error);
@@ -138,6 +151,7 @@ export default function WalletPage() {
                 setMessage('✅ Credentials successfully synced to wallet!');
             } else {
                 setMessage('❌ ' + (data.error || 'Failed to sync'));
+                if (data.error && data.error.toLowerCase().includes('token expire')) clearWallet(true);
             }
         } catch (_error) {
             console.error('Sync error:', _error);
@@ -147,7 +161,10 @@ export default function WalletPage() {
         }
     };
 
+    const [downloadingCid, setDownloadingCid] = useState(null);
+
     const downloadCredential = async (cid, didValue) => {
+        setDownloadingCid(cid);
         try {
             const res = await fetch(`http://localhost:3000/api/ipfs/${cid}?did=${encodeURIComponent(didValue)}`, {
                 headers: authToken ? { 'Authorization': `Bearer ${authToken}` } : {}
@@ -169,6 +186,8 @@ export default function WalletPage() {
         } catch (error) {
             console.error('Download error:', error);
             alert(`Failed to download credential document: ${error.message}`);
+        } finally {
+            setDownloadingCid(null);
         }
     };
 
@@ -212,11 +231,11 @@ export default function WalletPage() {
                     <Key size={48} style={{ color: 'var(--accent-primary)', opacity: 0.8, margin: '0 auto 1rem' }} />
                     <h3 style={{ marginBottom: '1rem' }}>No Identity Found</h3>
                     <p style={{ color: 'var(--text-secondary)', marginBottom: '2rem' }}>
-                        Connect your Web3 Wallet (like MetaMask) to establish your unique, decentralized academic identity.
+                        Connect your Web3 Wallet (like {providerName}) to establish your unique, decentralized academic identity.
                     </p>
-                    <button onClick={connectMetaMask} className="action-button">
-                        <img src="https://upload.wikimedia.org/wikipedia/commons/3/36/MetaMask_Fox.svg" alt="MetaMask" style={{ width: 24, height: 24, marginRight: '0.5rem' }} />
-                        Connect Wallet
+                    <button onClick={connectWallet} className="action-button">
+                        <Wallet size={20} style={{ marginRight: '0.5rem' }} />
+                        Connect {providerName}
                     </button>
                     {message && (
                         <div style={{ marginTop: '1.5rem', fontSize: '0.875rem', fontWeight: 500, color: message.includes('❌') ? '#ff6b6b' : 'var(--accent-success)' }}>
@@ -370,9 +389,10 @@ export default function WalletPage() {
                                             <button
                                                 className="action-button"
                                                 onClick={() => downloadCredential(cred.ipfsCid, did)}
+                                                disabled={downloadingCid === cred.ipfsCid}
                                                 style={{ width: 'auto', padding: '0.5rem 1.5rem', fontSize: '0.875rem', background: 'var(--bg-panel)', border: '1px solid var(--accent-primary)' }}
                                             >
-                                                Download PDF
+                                                {downloadingCid === cred.ipfsCid ? <><div className="spinner" style={{ width: '14px', height: '14px' }}></div> Decrypting...</> : 'Download PDF'}
                                             </button>
                                         </div>
                                     </div>
